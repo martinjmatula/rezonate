@@ -622,6 +622,7 @@ async function handle(req, res) {
       state,
       code_challenge_method: 'S256',
       code_challenge: challenge,
+      show_dialog: 'true', // always show which Spotify account is connecting, with a "Not you?" link
     });
     return redirect(`${ACCOUNTS}/authorize?${params}`);
   }
