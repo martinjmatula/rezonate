@@ -4,7 +4,7 @@
 /*
  * Rezonance — MVP server
  * ----------------------
- * "When one string plays, the one nearby sings too."
+ * "Find the music around you and feel it too."
  * Mobile web app: people send their signal as an anonymous frequency, and
  * people around them tune in. The server keeps every listener's Spotify
  * locked in to the same song, so phones can stay locked in pockets.

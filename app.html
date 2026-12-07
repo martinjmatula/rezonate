@@ -54,7 +54,11 @@
   h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); margin: 30px 0 10px; font-weight: 700; }
   p { margin: 0 0 12px; }
   .muted { color: var(--muted); } .small { font-size: 13px; }
-  .tagline { font-style: italic; color: var(--muted); font-size: 15px; }
+  .tagline { font-style: italic; color: var(--text); font-size: 16px; margin-top: 10px; }
+  .definition { max-width: 330px; margin: 4px auto 0; padding: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); text-align: left; }
+  .definition .term { font-family: Georgia, "Times New Roman", serif; font-size: 17px; font-weight: 700; letter-spacing: .01em; }
+  .definition .pos { font-style: italic; font-weight: 400; color: var(--muted); }
+  .definition .meaning { font-family: Georgia, "Times New Roman", serif; font-size: 15px; color: var(--muted); margin-top: 4px; line-height: 1.5; }
   .grad { background: linear-gradient(135deg, var(--accent), var(--accent2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 16px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
@@ -262,9 +266,13 @@
 
   function heroBlock(lead) {
     return `<div class="hero">
+      <div class="definition">
+        <div class="term">sym·pa·thet·ic res·o·nance <span class="pos">(n.)</span></div>
+        <div class="meaning">When a sound makes a nearby object tuned to the same frequency begin to vibrate on its own, without being touched.</div>
+      </div>
       <div class="reso"><span class="ring"></span><span class="ring"></span><span class="ring"></span><div class="core">${mark('#120e1c', '')}</div></div>
       <h1>Hear what the room<br><span class="grad">is feeling.</span></h1>
-      <p class="tagline">When one string plays, the one nearby sings too.</p>
+      <p class="tagline">Find the music around you and feel it too.</p>
       <p class="muted" style="margin-top:14px">${lead}</p>
     </div>`;
   }

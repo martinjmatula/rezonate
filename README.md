@@ -1,6 +1,6 @@
 # Rezonance — MVP
 
-*When one string plays, the one nearby sings too.*
+*Find the music around you and feel it too.*
 
 A mobile web app for sharing music with the people around you. People **send their signal** as an anonymous **frequency** (for example "Lambda Wave"), and people nearby **tune in**. The server keeps every listener's Spotify **locked in** to the same song, so phones can stay in pockets.
 
