@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="__APP_NAME__">
+<meta name="theme-color" content="#0b0a10">
+<link rel="manifest" href="/manifest.webmanifest">
+<title>__APP_NAME__</title>
+<style>
+  /* Two hues drive the whole look. They shift to match the album art of whatever is playing. */
+  @property --h  { syntax: '<number>'; inherits: true; initial-value: 265; }
+  @property --h2 { syntax: '<number>'; inherits: true; initial-value: 330; }
+
+  :root {
+    --h: 265; --h2: 330;
+    transition: --h 1.8s ease, --h2 1.8s ease;
+    --accent: hsl(var(--h) 88% 70%);
+    --accent2: hsl(var(--h2) 88% 68%);
+    --bg: #0b0a10; --card: rgba(255,255,255,.045); --line: rgba(255,255,255,.09);
+    --text: #f4f2f8; --muted: #a9a4b8; --static: #8b8798; --warn: #ffcf7a; --bad: #ff7a85;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { background: var(--bg); }
+  html, body { margin: 0; color: var(--text); }
+  body { background: transparent; }
+  body {
+    font: 16px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    padding: max(16px, env(safe-area-inset-top)) 18px max(28px, env(safe-area-inset-bottom));
+    min-height: 100vh; position: relative; overflow-x: hidden;
+  }
+  /* Ambient glow taken from the music */
+  body::before {
+    content: ""; position: fixed; inset: -20% -20% auto -20%; height: 75vh; z-index: -1; pointer-events: none;
+    background:
+      radial-gradient(55% 55% at 25% 30%, hsl(var(--h) 85% 50% / .38), transparent 70%),
+      radial-gradient(45% 45% at 85% 20%, hsl(var(--h2) 85% 55% / .28), transparent 70%);
+    filter: blur(10px);
+  }
+  main { max-width: 480px; margin: 0 auto; }
+
+  /* Brand */
+  header { display: flex; align-items: center; justify-content: space-between; margin: 4px 0 22px; }
+  .brand { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 21px; letter-spacing: -.02em; }
+  .brand .z { background: linear-gradient(135deg, var(--accent), var(--accent2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .mark { width: 30px; height: 30px; }
+  .who { color: var(--muted); font-size: 13px; text-align: right; }
+  .who button { background: none; border: 0; color: var(--muted); text-decoration: underline; font: inherit; padding: 0; }
+
+  h1 { font-size: 31px; line-height: 1.08; letter-spacing: -.03em; margin: 0 0 10px; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); margin: 30px 0 10px; font-weight: 700; }
+  p { margin: 0 0 12px; }
+  .muted { color: var(--muted); } .small { font-size: 13px; }
+  .tagline { font-style: italic; color: var(--muted); font-size: 15px; }
+  .grad { background: linear-gradient(135deg, var(--accent), var(--accent2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 16px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .stack > * + * { margin-top: 12px; }
+  .row { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+
+  /* Buttons */
+  .btn {
+    display: block; width: 100%; border: 0; border-radius: 999px; padding: 16px 18px; cursor: pointer;
+    font-weight: 750; font-size: 17px; line-height: 1; font-family: inherit; text-align: center; text-decoration: none;
+    background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #120e1c;
+    box-shadow: 0 8px 28px -10px hsl(var(--h) 90% 60% / .7);
+  }
+  .btn.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); box-shadow: none; }
+  .btn.quiet { background: transparent; color: var(--muted); border: 1px solid var(--line); box-shadow: none; }
+  .btn.small { display: inline-block; width: auto; padding: 10px 16px; font-size: 15px; }
+  .btn[disabled] { opacity: .45; box-shadow: none; }
+  input {
+    width: 100%; padding: 15px 16px; border-radius: 14px; border: 1px solid var(--line);
+    background: rgba(255,255,255,.04); color: var(--text); font-size: 17px; font-family: inherit; margin: 0 0 12px;
+  }
+  input:focus { outline: none; border-color: var(--accent); }
+
+  /* Status pills */
+  .pill { display: inline-flex; align-items: center; gap: 7px; font-size: 11.5px; font-weight: 800; letter-spacing: .12em; padding: 6px 11px; border-radius: 999px; background: hsl(var(--h) 80% 60% / .15); color: var(--accent); }
+  .pill.static { background: rgba(255,255,255,.07); color: var(--static); }
+  .pill .beat { width: 7px; height: 7px; border-radius: 50%; background: currentColor; animation: beat 1.2s ease-in-out infinite; }
+  .pill.static .beat { animation: none; }
+  @keyframes beat { 50% { transform: scale(.55); opacity: .5; } }
+
+  /* Sympathetic resonance: rings radiate from the album art while locked in */
+  .reso { position: relative; width: 196px; height: 196px; margin: 26px auto 18px; display: grid; place-items: center; }
+  .reso .ring { position: absolute; inset: 28px; border-radius: 50%; border: 1.5px solid var(--accent); opacity: 0; animation: ripple 3.6s ease-out infinite; }
+  .reso .ring:nth-child(2) { animation-delay: 1.2s; border-color: var(--accent2); }
+  .reso .ring:nth-child(3) { animation-delay: 2.4s; }
+  .reso.still .ring { animation: none; opacity: .18; border-color: var(--static); }
+  .reso.still .ring:nth-child(2) { inset: 8px; } .reso.still .ring:nth-child(3) { inset: -10px; opacity: .08; }
+  @keyframes ripple { 0% { transform: scale(.9); opacity: .75; } 100% { transform: scale(1.75); opacity: 0; } }
+  .reso .core { width: 140px; height: 140px; border-radius: 22px; background: rgba(255,255,255,.06) center/cover; position: relative; z-index: 1;
+    box-shadow: 0 18px 50px -12px hsl(var(--h) 90% 50% / .65); display: grid; place-items: center; }
+  .reso.still .core { filter: grayscale(.85) brightness(.75); box-shadow: none; }
+  .song-title { text-align: center; }
+  .song-title .name { font-weight: 750; font-size: 19px; }
+  .song-title .artist { color: var(--muted); }
+  .song-title a { color: inherit; text-decoration: none; }
+
+  /* Frequency list */
+  .freq { display: flex; gap: 12px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .freq:last-child { border-bottom: 0; }
+  .art { width: 54px; height: 54px; border-radius: 12px; background: rgba(255,255,255,.07) center/cover; flex: none; }
+  .freq .info { flex: 1; min-width: 0; }
+  .freq .name { font-weight: 750; }
+  .freq .now { font-size: 14px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .freq .meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .on { color: var(--accent); } .off { color: var(--static); }
+
+  .stats { display: flex; justify-content: space-between; margin: 18px 6px; }
+  .stat { font-size: 13px; color: var(--muted); }
+  .stat b { color: var(--text); font-size: 18px; display: block; }
+
+  .notice { display: flex; gap: 10px; align-items: flex-start; background: rgba(255,255,255,.06); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; margin-bottom: 16px; font-size: 15px; }
+  .notice button { margin-left: auto; background: none; border: 0; color: var(--muted); font-size: 20px; line-height: 1; padding: 0 2px; }
+  .warn { color: var(--warn); font-size: 14px; }
+  .err { color: var(--bad); font-size: 14px; }
+  .center { text-align: center; }
+  .tip { font-size: 13px; color: var(--muted); text-align: center; margin-top: 14px; }
+  .empty { text-align: center; padding: 24px 10px; color: var(--muted); }
+  .hero { padding: 6px 0 10px; text-align: center; }
+  .hero .reso { width: 220px; height: 220px; margin: 18px auto 26px; }
+  .hero .core { width: 92px; height: 92px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, var(--accent), var(--accent2)); }
+  .hero .core svg { width: 46px; height: 46px; }
+</style>
+</head>
+<body>
+<main id="app"></main>
+
+<script>
+(() => {
+  const app = document.getElementById('app');
+  let me = null;
+  let pos = null, posAt = 0;
+  let stations = null, stationsAt = 0;
+  let locError = '', actionError = '';
+  let busy = false, lastHtml = '';
+
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  // The Z drawn as a sound wave: wavy top, straight diagonal, wavy bottom.
+  const zPath = 'M4 7.5c2.2-2 4.4 2 6.6 0s4.2-2 6.4 0L6 24.5c2.2-2 4.4 2 6.6 0s4.2-2 6.4 0';
+  const mark = (stroke, cls = 'mark') => `<svg class="${cls}" viewBox="0 0 23 32" fill="none" aria-hidden="true">
+      <defs><linearGradient id="zg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--accent)"/><stop offset="1" stop-color="var(--accent2)"/></linearGradient></defs>
+      <path d="${zPath}" stroke="${stroke}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+  // ---------- Colour from the music ----------
+  const colourCache = new Map();
+  let themeKey = null;
+  function hashHue(str) {
+    let h = 0;
+    for (const c of String(str)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    return h % 360;
+  }
+  function setHues(h1, h2) {
+    document.documentElement.style.setProperty('--h', Math.round(h1));
+    document.documentElement.style.setProperty('--h2', Math.round(h2));
+  }
+  function hueFromImage(url) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        try {
+          const c = document.createElement('canvas');
+          c.width = c.height = 24;
+          const x = c.getContext('2d');
+          x.drawImage(img, 0, 0, 24, 24);
+          const d = x.getImageData(0, 0, 24, 24).data;
+          let sx = 0, sy = 0, w = 0;
+          for (let i = 0; i < d.length; i += 4) {
+            const r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255;
+            const max = Math.max(r, g, b), min = Math.min(r, g, b), delta = max - min;
+            if (delta < 0.12 || max < 0.15) continue; // skip greys and near-black
+            let h = max === r ? ((g - b) / delta) % 6 : max === g ? (b - r) / delta + 2 : (r - g) / delta + 4;
+            h *= 60;
+            const weight = delta * max;
+            sx += Math.cos(h * Math.PI / 180) * weight;
+            sy += Math.sin(h * Math.PI / 180) * weight;
+            w += weight;
+          }
+          if (w < 1) return reject(new Error('no colour'));
+          resolve((Math.atan2(sy, sx) * 180 / Math.PI + 360) % 360);
+        } catch (e) { reject(e); }
+      };
+      img.onerror = reject;
+      img.src = url;
+    });
+  }
+  function themeFor(song) {
+    const key = song ? (song.art || song.name) : 'default';
+    if (key === themeKey) return;
+    themeKey = key;
+    if (!song) return setHues(265, 330);
+    const apply = (h) => { if (themeKey === key) setHues(h, h + 48); };
+    if (colourCache.has(key)) return apply(colourCache.get(key));
+    const fallback = () => { const h = hashHue(song.name + song.artists); colourCache.set(key, h); apply(h); };
+    if (!song.art) return fallback();
+    hueFromImage(song.art).then((h) => { colourCache.set(key, h); apply(h); }).catch(fallback);
+  }
+
+  // ---------- Server calls ----------
+  async function call(path, body) {
+    const res = await fetch(path, {
+      method: body ? 'POST' : 'GET',
+      headers: body ? { 'Content-Type': 'application/json' } : {},
+      body: body ? JSON.stringify(body) : undefined,
+      credentials: 'same-origin',
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Something went wrong (${res.status}).`);
+    return data;
+  }
+
+  function getLocation() {
+    return new Promise((resolve, reject) => {
+      if (!navigator.geolocation) return reject(new Error('This browser can\'t share location.'));
+      navigator.geolocation.getCurrentPosition(
+        (p) => { pos = { lat: p.coords.latitude, lng: p.coords.longitude }; posAt = Date.now(); locError = ''; resolve(pos); },
+        (e) => {
+          locError = e.code === 1
+            ? 'Location is blocked. On iPhone: Settings → Privacy & Security → Location Services → Safari Websites → While Using the App. Then reload.'
+            : 'Couldn\'t find your location. Try again in a moment.';
+          reject(new Error(locError));
+        },
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 }
+      );
+    });
+  }
+
+  // ---------- Pieces ----------
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+  function header() {
+    return `<header>
+      <div class="brand">${mark('url(#zg)')}<span>Re<span class="z">z</span>onance</span></div>
+      ${me.user ? `<div class="who">${esc(me.user.name)}<br><button data-act="logout">Log out</button></div>` : ''}
+    </header>`;
+  }
+
+  function resonance(song, still) {
+    const art = song && song.art ? `background-image:url('${esc(song.art)}')` : '';
+    const core = `<div class="core" style="${art}">${song && song.art ? '' : mark('rgba(255,255,255,.5)', 'mark')}</div>`;
+    return `<div class="reso${still ? ' still' : ''}"><span class="ring"></span><span class="ring"></span><span class="ring"></span>
+      ${song && song.url ? `<a href="${esc(song.url)}" target="_blank" rel="noopener">${core}</a>` : core}</div>`;
+  }
+
+  function songTitle(song) {
+    if (!song) return '';
+    return `<div class="song-title"><div class="name">${esc(song.name)}</div><div class="artist">${esc(song.artists)}</div></div>`;
+  }
+
+  function noticeBlock() {
+    if (!me.notice) return '';
+    return `<div class="notice"><span>${esc(me.notice.text)}</span><button data-act="dismiss" aria-label="Dismiss">×</button></div>`;
+  }
+  const errorBlock = () => (actionError ? `<p class="err center">${esc(actionError)}</p>` : '');
+
+  function heroBlock(lead) {
+    return `<div class="hero">
+      <div class="reso"><span class="ring"></span><span class="ring"></span><span class="ring"></span><div class="core">${mark('#120e1c', '')}</div></div>
+      <h1>Hear what the room<br><span class="grad">is feeling.</span></h1>
+      <p class="tagline">When one string plays, the one nearby sings too.</p>
+      <p class="muted" style="margin-top:14px">${lead}</p>
+    </div>`;
+  }
+
+  // ---------- Screens ----------
+  function lockedScreen() {
+    return `${header()}${heroBlock('This is a private test. Enter the code you were given.')}
+      <form data-form="unlock">
+        <input name="code" autocomplete="off" autocapitalize="off" placeholder="Tester code" required>
+        <button class="btn" ${busy ? 'disabled' : ''}>Continue</button>
+      </form>${errorBlock()}`;
+  }
+
+  function connectScreen() {
+    return `${header()}${heroBlock('Send your signal as an anonymous frequency, or tune in to the music around you. No profiles. No chat. Just connection.')}
+      <a class="btn" href="/login">Connect Spotify</a>
+      <p class="tip">Tuning in needs Spotify Premium.</p>`;
+  }
+
+  function idleScreen() {
+    let list;
+    if (!pos) {
+      list = `<div class="card empty">
+        <p>Find frequencies within about ${me.nearbyMeters} m of you.</p>
+        <button class="btn small" data-act="locate" ${busy ? 'disabled' : ''}>Scan for frequencies</button>
+        ${locError ? `<p class="warn" style="margin-top:12px">${esc(locError)}</p>` : ''}
+      </div>`;
+    } else if (stations === null) {
+      list = '<div class="card empty">Scanning…</div>';
+    } else if (!stations.length) {
+      list = `<div class="card empty"><p style="color:var(--text)"><b>Just static around you.</b></p><p class="small">Send the first signal.</p></div>`;
+    } else {
+      list = `<div class="card" style="padding:4px 16px">${stations.map((s) => `
+        <div class="freq">
+          <div class="art" style="${s.song && s.song.art ? `background-image:url('${esc(s.song.art)}')` : ''}"></div>
+          <div class="info">
+            <div class="name">${esc(s.name)}</div>
+            <div class="now">${s.song ? `${esc(s.song.name)} · ${esc(s.song.artists)}` : 'Static'}</div>
+            <div class="meta">${s.status === 'live' ? '<span class="on">● Signal on</span>' : '<span class="off">◌ Static</span>'} · ${s.listeners} locked in</div>
+          </div>
+          <button class="btn small" data-act="tune" data-id="${esc(s.id)}" ${busy || !me.user.premium ? 'disabled' : ''}>Tune in</button>
+        </div>`).join('')}</div>`;
+    }
+    return `${header()}${noticeBlock()}
+      <div class="card stack">
+        <div><b>Send your signal</b><div class="small muted">Share whatever you're playing in Spotify as an anonymous frequency. Anyone around you can tune in.</div></div>
+        <button class="btn" data-act="live" ${busy ? 'disabled' : ''}>Send your signal</button>
+      </div>
+      <h2>Frequencies around you</h2>
+      ${!me.user.premium ? '<p class="warn">Your Spotify isn\'t Premium. You can send a signal, but tuning in needs Premium.</p>' : ''}
+      ${list}${errorBlock()}`;
+  }
+
+  function liveScreen() {
+    const s = me.station;
+    const onAir = s.status === 'live' && s.song;
+    let line;
+    if (s.problem) line = `<p class="warn center">${esc(s.problem)}</p>`;
+    else if (s.waiting) line = '<p class="muted center">Tuning your frequency…</p>';
+    else if (s.podcast) line = '<p class="warn center">Podcasts don\'t travel on Rezonance. Your frequency is static until music plays.</p>';
+    else if (!s.song) line = '<p class="muted center">Play something in Spotify to start your signal.</p>';
+    else if (!onAir) line = '<p class="warn center">Static. Your listeners are paused too.</p>';
+    else line = '';
+    const hours = Math.floor(s.endsInMin / 60), mins = s.endsInMin % 60;
+    return `${header()}${noticeBlock()}
+      <div class="center">
+        <span class="pill${onAir ? '' : ' static'}"><span class="beat"></span>${onAir ? 'SIGNAL ON' : 'STATIC'}</span>
+        <h1 style="margin-top:14px">${esc(s.name)}</h1>
+        <p class="muted small">Your anonymous frequency. No one sees who you are.</p>
+      </div>
+      ${resonance(s.song, !onAir)}
+      ${songTitle(s.song)}
+      ${line}
+      <div class="stats">
+        <div class="stat"><b>${s.listeners}</b>on your wavelength</div>
+        <div class="stat" style="text-align:right"><b>${hours}h ${mins}m</b>until it fades</div>
+      </div>
+      <button class="btn quiet" data-act="end" ${busy ? 'disabled' : ''}>Signal off</button>
+      <p class="tip">Lock your phone. Your signal keeps going.</p>${errorBlock()}`;
+  }
+
+  function listeningScreen() {
+    const s = me.listening;
+    const isStatic = s.status !== 'live';
+    let pill = 'LOCKED IN', line;
+    if (s.problem) { pill = 'TUNING'; line = `<p class="warn center">${esc(s.problem)}</p>`; }
+    else if (isStatic) { pill = 'STATIC'; line = `<p class="warn center">Static. The signal paused. The connection drops in ${s.dropAfterMin} minutes if it doesn't come back.</p>`; }
+    else if (s.selfPaused) { pill = 'PAUSED'; line = '<p class="muted center">You paused.</p><div class="center"><button class="btn small" data-act="resync">Lock back in</button></div>'; }
+    else if (s.syncing) { pill = 'TUNING'; line = '<p class="muted center">Tuning in…</p>'; }
+    else line = '<p class="muted center small">Locked in. Put your phone away. The music follows the frequency.</p>';
+    const still = pill !== 'LOCKED IN';
+    return `${header()}${noticeBlock()}
+      <div class="center">
+        <span class="pill${still ? ' static' : ''}"><span class="beat"></span>${pill}</span>
+        <h1 style="margin-top:14px">${esc(s.name)}</h1>
+      </div>
+      ${resonance(s.song, still)}
+      ${songTitle(s.song) || '<p class="muted center">Waiting for the next song…</p>'}
+      ${line}
+      <div class="stats" style="justify-content:center"><div class="stat center"><b>${s.listeners}</b>on this wavelength</div></div>
+      <button class="btn ghost" data-act="leave" ${busy ? 'disabled' : ''}>Tune out</button>
+      <p class="tip">Picking your own song in Spotify also tunes you out.</p>${errorBlock()}`;
+  }
+
+  function render() {
+    if (!me) return;
+    let html;
+    if (!me.unlocked) { html = lockedScreen(); themeFor(null); }
+    else if (!me.connected) { html = connectScreen(); themeFor(null); }
+    else if (me.mode === 'live') { html = liveScreen(); themeFor(me.station.song); }
+    else if (me.mode === 'listening') { html = listeningScreen(); themeFor(me.listening.song); }
+    else { html = idleScreen(); themeFor(null); }
+    if (html === lastHtml) return;
+    const focused = document.activeElement && document.activeElement.name;
+    const typed = focused ? document.activeElement.value : null;
+    app.innerHTML = html;
+    lastHtml = html;
+    if (focused) {
+      const el = app.querySelector(`[name="${focused}"]`);
+      if (el) { el.value = typed; el.focus(); }
+    }
+  }
+
+  // ---------- Refresh loop ----------
+  async function refresh() {
+    try {
+      me = await call('/api/me');
+      if (me.connected && me.mode === 'idle' && pos) {
+        if (Date.now() - posAt > 60000) await getLocation().catch(() => {});
+        if (Date.now() - stationsAt > 4000) {
+          stations = (await call('/api/stations', pos)).stations;
+          stationsAt = Date.now();
+        }
+      }
+    } catch (e) { /* keep the last screen; retry next time */ }
+    render();
+  }
+
+  async function act(fn) {
+    if (busy) return;
+    busy = true; actionError = ''; render();
+    try { await fn(); } catch (e) { actionError = e.message; }
+    busy = false; stationsAt = 0;
+    await refresh();
+  }
+
+  app.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-act]');
+    if (!el) return;
+    const a = el.dataset.act;
+    if (a === 'locate') act(async () => { await getLocation(); });
+    if (a === 'live') act(async () => { await getLocation(); await call('/api/live', pos); });
+    if (a === 'end') act(() => call('/api/end', {}));
+    if (a === 'tune') act(async () => { await getLocation(); await call('/api/tune', { ...pos, stationId: el.dataset.id }); });
+    if (a === 'leave') act(() => call('/api/leave', {}));
+    if (a === 'resync') act(() => call('/api/resync', {}));
+    if (a === 'dismiss') act(() => call('/api/dismiss', {}));
+    if (a === 'logout') act(async () => { await call('/api/logout', {}); pos = null; stations = null; });
+  });
+  app.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (e.target.dataset.form === 'unlock') {
+      const code = e.target.code.value;
+      act(() => call('/api/unlock', { code }));
+    }
+  });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+
+  refresh();
+  setInterval(() => { if (!document.hidden && !busy) refresh(); }, 3000);
+})();
+</script>
+</body>
+</html>

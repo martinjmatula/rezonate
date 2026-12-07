@@ -1,0 +1,13 @@
+{
+  "name": "rezonance",
+  "version": "0.1.0",
+  "private": true,
+  "description": "When one string plays, the one nearby sings too.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20.6"
+  }
+}
