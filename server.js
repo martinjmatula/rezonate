@@ -82,6 +82,7 @@ function saveDb() {
 const stations = new Map();  // stationId -> station
 const listening = new Map(); // userId -> listener state
 const notices = new Map();   // userId -> { text, at }
+const amRooms = new Map();   // Apple Music test: room -> what the sharer phone is playing
 
 function notify(userId, text) {
   notices.set(userId, { text, at: Date.now() });
@@ -343,6 +344,13 @@ async function syncStation(st) {
       await syncListener(uid, L, st, s, sharerReadAt);
       L.problem = null;
     } catch (err) {
+      if (err instanceof SpotifyError && err.reason === 'PREMIUM_REQUIRED') {
+        // Spotify just told us this account isn't Premium: remember it and tune them out.
+        if (db.users[uid]) db.users[uid].product = 'free';
+        saveDb();
+        leaveStation(uid, 'Tuning in needs Spotify Premium. You can still send your own signal.');
+        continue;
+      }
       L.problem = friendly(err);
       if (Date.now() < backoffUntil) return;
     }
@@ -420,7 +428,9 @@ function meView(session) {
     nearbyMeters: NEARBY_METERS,
   };
   if (!user) return out;
-  out.user = { name: user.name, premium: user.product === 'premium' };
+  // Spotify stopped reporting the plan to development-mode apps (Feb 2026), so assume Premium
+  // unless Spotify has actually refused playback for this account.
+  out.user = { name: user.name, premium: user.product !== 'free' };
   out.mode = 'idle';
 
   const st = ownStation(userId);
@@ -650,7 +660,7 @@ async function handle(req, res) {
       }
       db.users[me.id] = {
         name: me.display_name || me.id,
-        product: me.product,
+        product: me.product || db.users[me.id]?.product, // usually missing now; keep what we learned before
         accessToken: tok.access_token,
         refreshToken: tok.refresh_token,
         expiresAt: Date.now() + tok.expires_in * 1000,
@@ -658,11 +668,48 @@ async function handle(req, res) {
       db.sessions[pending.sid].userId = me.id;
       saveDb();
       writeMemo(res, db.sessions[pending.sid]);
-      logLine(`Connected: ${me.display_name || me.id}${me.product !== 'premium' ? ` (${me.product}, not Premium)` : ''}`);
+      logLine(`Connected: ${me.display_name || me.id}${me.product === 'free' ? ' (free account)' : ''}`);
       return redirect('/');
     } catch (err) {
       return html(400, messagePage('Couldn\'t connect Spotify', err.message));
     }
+  }
+
+  // ----- Apple Music lock-screen test relay (used by the iPhone test app) -----
+  // The sharer phone posts what it's playing; listener phones poll it. Protected by the tester code.
+  if (p === '/am/state') {
+    const send = (code, obj) => {
+      res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify(obj));
+    };
+    if (TESTER_CODE && !sameCode(String(req.headers['x-tester-code'] || '').trim(), TESTER_CODE)) {
+      return send(403, { error: 'Wrong tester code.' });
+    }
+    const now = Date.now();
+    for (const [k, v] of amRooms) if (now - v.at > 6 * 3600_000) amRooms.delete(k);
+    if (req.method === 'GET') {
+      const room = String(url.searchParams.get('room') || '').slice(0, 40);
+      return send(200, { state: amRooms.get(room) || null, serverNow: now });
+    }
+    if (req.method === 'POST') {
+      const b = await readJson(req);
+      const room = String(b.room || '').slice(0, 40);
+      if (!room) return send(400, { error: 'Room name missing.' });
+      if (b.stop) {
+        amRooms.delete(room);
+        return send(200, { ok: true, serverNow: now });
+      }
+      amRooms.set(room, {
+        songId: String(b.songId || '').slice(0, 64),
+        title: String(b.title || '').slice(0, 200),
+        artist: String(b.artist || '').slice(0, 200),
+        positionMs: Math.max(0, Number(b.positionMs) || 0),
+        isPlaying: !!b.isPlaying,
+        at: now,
+      });
+      return send(200, { ok: true, serverNow: now });
+    }
+    return send(405, { error: 'Not allowed.' });
   }
 
   // ----- JSON API -----
@@ -761,7 +808,7 @@ async function handle(req, res) {
     const st = stations.get(String(body.stationId || ''));
     if (!st) return json(404, { error: 'That frequency just faded out.' });
     if (st.ownerId === userId) return json(400, { error: 'That\'s your own frequency.' });
-    if (db.users[userId].product !== 'premium') return json(403, { error: 'Tuning in needs Spotify Premium.' });
+    if (db.users[userId].product === 'free') return json(403, { error: 'Tuning in needs Spotify Premium.' });
     if (!here || metersBetween(here, st) > NEARBY_METERS) return json(403, { error: 'That frequency is out of range now.' });
     const own = ownStation(userId);
     if (own) endStation(own, null, `Connection lost — ${own.name} went quiet.`);
