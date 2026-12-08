@@ -130,10 +130,46 @@
   .hero .reso { width: 220px; height: 220px; margin: 18px auto 26px; }
   .hero .core { width: 92px; height: 92px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, var(--accent), var(--accent2)); }
   .hero .core svg { width: 46px; height: 46px; }
+
+  /* Your Resonance slideout */
+  .head-right { display: flex; align-items: center; gap: 12px; }
+  .stats-btn { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: rgba(255,255,255,.05);
+    display: grid; place-items: center; padding: 0; cursor: pointer; position: relative; }
+  .stats-btn { color: var(--accent); }
+  .stats-btn svg { width: 21px; height: 21px; }
+  .scrim { position: fixed; inset: 0; background: rgba(5,4,10,.55); opacity: 0; pointer-events: none; transition: opacity .3s ease; z-index: 20; }
+  .scrim.open { opacity: 1; pointer-events: auto; }
+  .panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(86vw, 380px); z-index: 21; background: #120f1a;
+    border-left: 1px solid var(--line); transform: translateX(100%); transition: transform .35s cubic-bezier(.2,.8,.2,1);
+    padding: max(20px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom)); overflow-y: auto; }
+  .panel.open { transform: none; box-shadow: -30px 0 60px -20px hsl(var(--h) 80% 40% / .45); }
+  .panel::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 260px; pointer-events: none;
+    background: radial-gradient(70% 80% at 80% 0%, hsl(var(--h) 85% 50% / .28), transparent 70%); }
+  .panel-head { display: flex; justify-content: space-between; align-items: center; position: relative; }
+  .panel-head h3 { margin: 0; font-size: 22px; letter-spacing: -.02em; }
+  .panel-head button { background: none; border: 0; color: var(--muted); font-size: 28px; line-height: 1; padding: 4px 6px; }
+  .panel .sub { color: var(--muted); font-size: 14px; margin: 6px 0 22px; position: relative; }
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; position: relative; }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px 14px; }
+  .tile .icon { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
+    color: var(--accent); background: hsl(var(--h) 80% 60% / .14); }
+  .tile .icon svg { width: 20px; height: 20px; }
+  .tile .value { font-size: 26px; font-weight: 800; letter-spacing: -.02em; margin: 8px 0 2px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .tile .label { font-weight: 700; font-size: 14px; }
+  .tile .hint { color: var(--muted); font-size: 12px; margin-top: 2px; line-height: 1.35; }
+  .panel .foot { color: var(--muted); font-size: 12px; text-align: center; margin-top: 22px; position: relative; }
 </style>
 </head>
 <body>
 <main id="app"></main>
+<div class="scrim" id="scrim" data-act="close-stats"></div>
+<aside class="panel" id="panel" aria-label="Your Resonance" aria-hidden="true">
+  <div class="panel-head"><h3>Your Resonance</h3><button data-act="close-stats" aria-label="Close">×</button></div>
+  <p class="sub">Everything you've shared and felt so far.</p>
+  <div class="tiles" id="tiles"></div>
+  <p class="foot">Only you can see these. They're saved on this phone.</p>
+</aside>
 
 <script>
 (() => {
@@ -242,7 +278,10 @@
   function header() {
     return `<header>
       <div class="brand">${mark('url(#zg)')}<span>Re<span class="z">z</span>onance</span></div>
-      ${me.user ? `<div class="who">${esc(me.user.name)}<br><button data-act="logout">Log out</button></div>` : ''}
+      ${me.user ? `<div class="head-right">
+        <div class="who">${esc(me.user.name)}<br><button data-act="logout">Log out</button></div>
+        <button class="stats-btn" data-act="open-stats" aria-label="Your Resonance"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M7 12a5 5 0 1 0 10 0a5 5 0 1 0 -10 0"/><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/></svg></button>
+      </div>` : ''}
     </header>`;
   }
 
@@ -377,8 +416,45 @@
       <p class="tip">Picking your own song in Spotify also tunes you out.</p>${errorBlock()}`;
   }
 
+  // ---------- Your Resonance slideout ----------
+  let statsOpen = false;
+  let lastTiles = '';
+  const panel = document.getElementById('panel');
+  const scrim = document.getElementById('scrim');
+
+  // Line icons (Tabler, MIT) drawn in the music's accent colour.
+  const icon = (paths) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+  const ICONS = {
+    broadcast: icon('<path d="M18.364 19.364a9 9 0 1 0 -12.728 0"/><path d="M15.536 16.536a5 5 0 1 0 -7.072 0"/><path d="M11 13a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/>'),
+    headphones: icon('<path d="M4 15a2 2 0 0 1 2 -2h1a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h-1a2 2 0 0 1 -2 -2l0 -3"/><path d="M15 15a2 2 0 0 1 2 -2h1a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h-1a2 2 0 0 1 -2 -2l0 -3"/><path d="M4 15v-3a8 8 0 0 1 16 0v3"/>'),
+    link: icon('<path d="M9 15l6 -6"/><path d="M11 6l.463 -.536a5 5 0 0 1 7.071 7.072l-.534 .464"/><path d="M13 18l-.397 .534a5.068 5.068 0 0 1 -7.127 0a4.972 4.972 0 0 1 0 -7.071l.524 -.463"/>'),
+    radar: icon('<path d="M21 12h-8a1 1 0 1 0 -1 1v8a9 9 0 0 0 9 -9"/><path d="M16 9a5 5 0 1 0 -7 7"/><path d="M20.486 9a9 9 0 1 0 -11.482 11.495"/>'),
+  };
+
+  function fmtDuration(ms) {
+    const mins = Math.floor((ms || 0) / 60000);
+    const h = Math.floor(mins / 60), m = mins % 60;
+    return h ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m`;
+  }
+
+  function renderStats() {
+    const st = (me && me.stats) || { signalMs: 0, lockedMs: 0, connections: 0, frequencies: 0 };
+    const tiles = [
+      [ICONS.broadcast, fmtDuration(st.signalMs), 'Signal time', 'Your signal on, music playing'],
+      [ICONS.headphones, fmtDuration(st.lockedMs), 'Locked-in time', 'Tuned in to someone else'],
+      [ICONS.link, String(st.connections), 'Connections', 'Times someone locked in to your signal'],
+      [ICONS.radar, String(st.frequencies), 'Frequencies found', 'Different frequencies you tuned in to'],
+    ].map(([icon, value, label, hint]) => `<div class="tile"><div class="icon">${icon}</div><div class="value">${value}</div><div class="label">${label}</div><div class="hint">${hint}</div></div>`).join('');
+    if (tiles !== lastTiles) { document.getElementById('tiles').innerHTML = tiles; lastTiles = tiles; }
+    const show = statsOpen && me && me.connected;
+    panel.classList.toggle('open', !!show);
+    scrim.classList.toggle('open', !!show);
+    panel.setAttribute('aria-hidden', show ? 'false' : 'true');
+  }
+
   function render() {
     if (!me) return;
+    renderStats();
     let html;
     if (!me.unlocked) { html = lockedScreen(); themeFor(null); }
     else if (!me.connected) { html = connectScreen(); themeFor(null); }
@@ -430,7 +506,8 @@
     if (a === 'leave') act(() => call('/api/leave', {}));
     if (a === 'resync') act(() => call('/api/resync', {}));
     if (a === 'dismiss') act(() => call('/api/dismiss', {}));
-    if (a === 'logout') act(async () => { await call('/api/logout', {}); pos = null; stations = null; });
+    if (a === 'logout') act(async () => { statsOpen = false; await call('/api/logout', {}); pos = null; stations = null; });
+    if (a === 'open-stats') { statsOpen = true; renderStats(); }
   });
   app.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -439,6 +516,10 @@
       act(() => call('/api/unlock', { code }));
     }
   });
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('[data-act="close-stats"]')) { statsOpen = false; renderStats(); }
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && statsOpen) { statsOpen = false; renderStats(); } });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 
   refresh();

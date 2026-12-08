@@ -220,6 +220,39 @@ async function findDevice(userId) {
   return dev.id;
 }
 
+// ---------- Personal stats ("Your Resonance") ----------
+const STAT_KEYS = ['signalMs', 'lockedMs', 'connections', 'frequencies'];
+const MAX_TICK_MS = 15_000; // never credit more than this per check (e.g. after a pause in syncing)
+
+function statsOf(userId) {
+  const u = db.users[userId];
+  if (!u) return null;
+  if (!u.stats) u.stats = { signalMs: 0, lockedMs: 0, connections: 0, frequencies: 0 };
+  return u.stats;
+}
+
+function addTime(userId, field, ms) {
+  const s = statsOf(userId);
+  if (!s || !(ms > 0)) return;
+  s[field] += Math.min(ms, MAX_TICK_MS);
+  saveDb();
+}
+
+// First time a listener locks in to a given frequency: one connection for the sharer,
+// one frequency found for the listener. Re-tuning to the same frequency doesn't count again.
+function markLockedIn(userId, L, st) {
+  if (L.lockedIn) return;
+  L.lockedIn = true;
+  if (!st.connected) st.connected = new Set();
+  if (st.connected.has(userId)) return;
+  st.connected.add(userId);
+  const sharer = statsOf(st.ownerId);
+  if (sharer) sharer.connections++;
+  const listener = statsOf(userId);
+  if (listener) listener.frequencies++;
+  saveDb();
+}
+
 async function pushTrack(userId, L, item, positionMs, deviceId) {
   const pos = Math.max(0, Math.min(Math.round(positionMs), item.duration_ms - 1000));
   const q = deviceId ? `?device_id=${encodeURIComponent(deviceId)}` : '';
@@ -257,6 +290,11 @@ async function syncListener(userId, L, st, s, sharerReadAt) {
   const listenerReadAt = Date.now();
   L.hearing = l && l.item ? trackInfo(l.item) : null;
 
+  // Locked-in time: counts while music plays and this phone is on the frequency's song.
+  const lockedNow = onAir && L.lockedIn && l && l.is_playing && l.item && s.item && l.item.uri === s.item.uri;
+  if (lockedNow && L.lastCountAt) addTime(userId, 'lockedMs', listenerReadAt - L.lastCountAt);
+  L.lastCountAt = listenerReadAt;
+
   // Station paused / stopped / podcast -> pause the listener if they're on the station's song.
   if (!onAir) {
     if (l && l.is_playing && l.item && l.item.uri === L.lastPushedUri) {
@@ -272,6 +310,7 @@ async function syncListener(userId, L, st, s, sharerReadAt) {
   if (s.item.uri !== L.lastPushedUri) {
     const deviceId = l ? undefined : await findDevice(userId);
     await pushTrack(userId, L, s.item, expectedNow() + PUSH_LEAD_MS, deviceId);
+    markLockedIn(userId, L, st);
     return;
   }
 
@@ -337,6 +376,11 @@ async function syncStation(st) {
   const onAir = isMusic && s.is_playing;
   if (onAir) st.pausedSince = null;
   else if (!st.pausedSince) st.pausedSince = Date.now();
+
+  // Signal time counts only while music is actually playing.
+  const tickAt = Date.now();
+  if (onAir && st.lastTickAt) addTime(st.ownerId, 'signalMs', tickAt - st.lastTickAt);
+  st.lastTickAt = tickAt;
 
   for (const [uid, L] of [...listening]) {
     if (L.stationId !== st.id || !listening.has(uid)) continue;
@@ -431,6 +475,7 @@ function meView(session) {
   // Spotify stopped reporting the plan to development-mode apps (Feb 2026), so assume Premium
   // unless Spotify has actually refused playback for this account.
   out.user = { name: user.name, premium: user.product !== 'free' };
+  out.stats = { ...statsOf(userId) };
   out.mode = 'idle';
 
   const st = ownStation(userId);
@@ -523,12 +568,30 @@ function unseal(str) {
   }
 }
 
-function writeMemo(res, sessRef) {
+function writeMemo(res, sessRef, statsOwner) {
   const u = sessRef.userId && db.users[sessRef.userId];
   const memo = { k: sessRef.unlocked ? codeTag() : null };
   if (u) Object.assign(memo, { u: sessRef.userId, n: u.name, p: u.product, r: u.refreshToken });
+  // Stats travel with the phone. They stay in the cookie even after logout, for that account only.
+  const su = sessRef.userId || statsOwner;
+  if (su && db.users[su] && db.users[su].stats) Object.assign(memo, { su, s: db.users[su].stats });
   addCookie(res, `rz=${seal(memo)}; ${COOKIE_ATTRS}`);
   sessRef.memoToken = u ? u.refreshToken : null;
+  sessRef.memoStats = u && u.stats ? JSON.stringify(u.stats) : null;
+}
+
+// Bring back stats saved on the phone (e.g. after the server restarted and forgot them).
+function mergeMemoStats(req, session) {
+  const userId = session && session.userId;
+  if (!userId || !db.users[userId]) return;
+  const raw = parseCookies(req).rz;
+  const memo = raw && unseal(raw);
+  if (!memo || memo.su !== userId || !memo.s) return;
+  const s = statsOf(userId);
+  for (const k of STAT_KEYS) {
+    const v = Number(memo.s[k]);
+    if (Number.isFinite(v) && v > s[k]) s[k] = v;
+  }
 }
 
 // After a restart the server has forgotten everyone; rebuild this person's login from their memo cookie.
@@ -597,6 +660,7 @@ async function handle(req, res) {
   };
 
   let session = restoreFromMemo(req, res, getSession(req));
+  mergeMemoStats(req, session);
 
   // Page
   if (p === '/' && req.method === 'GET') {
@@ -666,6 +730,7 @@ async function handle(req, res) {
         expiresAt: Date.now() + tok.expires_in * 1000,
       };
       db.sessions[pending.sid].userId = me.id;
+      mergeMemoStats(req, { userId: me.id }); // pick up stats this phone saved for this account
       saveDb();
       writeMemo(res, db.sessions[pending.sid]);
       logLine(`Connected: ${me.display_name || me.id}${me.product === 'free' ? ' (free account)' : ''}`);
@@ -719,7 +784,8 @@ async function handle(req, res) {
   if (p === '/api/me') {
     // Spotify sometimes issues a new refresh token; keep the memo cookie current.
     const u = session.userId && db.users[session.userId];
-    if (u && session.ref.memoToken !== u.refreshToken) writeMemo(res, session.ref);
+    const statsNow = u && u.stats ? JSON.stringify(u.stats) : null;
+    if (u && (session.ref.memoToken !== u.refreshToken || session.ref.memoStats !== statsNow)) writeMemo(res, session.ref);
     return json(200, meView(session));
   }
 
@@ -744,9 +810,10 @@ async function handle(req, res) {
     const st = ownStation(userId);
     if (st) endStation(st, null, `Connection lost — ${st.name} went quiet.`);
     leaveStation(userId);
+    const leaving = session.ref.userId;
     session.ref.userId = null;
     saveDb();
-    writeMemo(res, session.ref); // keeps the tester code, forgets Spotify
+    writeMemo(res, session.ref, leaving); // keeps the tester code and stats, forgets Spotify
     return json(200, { ok: true });
   }
 
